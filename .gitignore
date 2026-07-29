@@ -1,0 +1,17 @@
+# Server-only secrets and runtime state
+.env
+.env.*
+!.env.example
+
+# Operator-generated backups and local/editor artifacts
+backups/
+.bootstrap-admin-complete
+.DS_Store
+__pycache__/
+*.py[cod]
+
+# Never commit BookStack/MariaDB runtime exports or uploads
+*.sql
+*.sql.gz
+*.tar
+*.tar.gz
