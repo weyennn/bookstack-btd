@@ -4,15 +4,17 @@ Paket Docker Compose yang terisolasi untuk menguji BookStack sebagai source of t
 
 ```text
 Browser LAN
-  └─ http://10.14.7.239:8602/              (setelah bootstrap aman)
-       └─ BookStack container
-            └─ MariaDB internal-only
+  └─ http://10.14.7.239:8602/              (pilot root awal)
+  └─ http://10.14.7.239:8603/bookstack/    (pilot subpath terisolasi)
+       └─ Nginx proxy khusus BookStack
+            └─ BookStack container
+                 └─ MariaDB internal-only
 ```
 
 ## Batas dan keputusan arsitektur
 
-- Ini aplikasi baru bernama Compose `bookstack-btd`; tidak mengubah OpenBTD pada `:8600/openbtd/`, Outline pada `:8601/`, OJS, atau database/volume aplikasi lain.
-- Pilot memakai port LAN khusus `8602` agar BookStack berada di root URL sendiri.
+- Ini aplikasi baru bernama Compose `bookstack-btd`; tidak mengubah OpenBTD pada `:8600/openbtd/`, OJS, atau database/volume aplikasi lain. Outline pilot lama sudah diturunkan setelah backup tervalidasi.
+- Bootstrap awal memakai port LAN khusus `8602` agar akun default dapat diganti secara aman. Pilot dapat dimigrasikan secara terpisah ke `:8603/bookstack/` tanpa mengubah OpenBTD; lihat `docs/PILOT_SUBPATH.md`.
 - Aplikasi dan database memiliki network dan named volume terpisah. MariaDB tidak mempunyai host-published port.
 - Login adalah **local username/email-format + password**, bukan magic link dan tidak memerlukan SMTP atau Gmail/Mailjet.
 - SMTP sengaja disetel `MAIL_DRIVER=log`. Password reset/notifikasi email belum aktif di pilot.
@@ -75,7 +77,7 @@ BookStack mendukung base path melalui `APP_URL`. Target eventual bisa berbentuk:
 https://<host-UGM>/bookstack/
 ```
 
-Namun **jangan** mengganti `APP_URL` pada pilot asal-asalan. Migrasi URL juga membutuhkan perubahan data URL yang tersimpan dan acceptance test lengkap. Ikuti `docs/UGM_SUBPATH.md` setelah host/prefix HTTPS UGM yang nyata tersedia.
+Namun **jangan** mengganti `APP_URL` pada pilot asal-asalan. Untuk demonstrasi LAN pada `:8603/bookstack/`, gunakan runbook spesifik `docs/PILOT_SUBPATH.md`. Untuk production UGM, gunakan `docs/UGM_SUBPATH.md` setelah host/prefix HTTPS UGM yang nyata tersedia.
 
 ## Backup
 

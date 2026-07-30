@@ -14,7 +14,6 @@ Layanan yang **tidak boleh disentuh**:
 
 ```text
 OpenBTD:  http://10.14.7.239:8600/openbtd/
-Outline:  http://10.14.7.239:8601/
 OJS:      tetap terisolasi
 ```
 

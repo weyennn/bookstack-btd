@@ -11,23 +11,37 @@ if [[ ! -f .env ]]; then
   printf 'ERROR: .env does not exist.\n' >&2
   exit 1
 fi
-if ! docker compose ps --status running --services | grep -Fxq mariadb; then
+
+mode="$(awk -F= '/^DEPLOYMENT_MODE=/{print $2}' .env)"
+compose=(docker compose)
+case "$mode" in
+  pilot|ugm-subpath) ;;
+  pilot-subpath) compose+=(-f compose.subpath.yaml) ;;
+  *)
+    printf 'ERROR: unsupported DEPLOYMENT_MODE %s.\n' "$mode" >&2
+    exit 1
+    ;;
+esac
+
+if ! "${compose[@]}" ps --status running --services | grep -Fxq mariadb; then
   printf 'ERROR: MariaDB is not running.\n' >&2
   exit 1
 fi
-if ! docker compose ps --status running --services | grep -Fxq bookstack; then
+if ! "${compose[@]}" ps --status running --services | grep -Fxq bookstack; then
   printf 'ERROR: BookStack is not running.\n' >&2
   exit 1
 fi
 
 mkdir -p "$destination"
+chmod 700 "$destination"
+install -m 600 .env "$destination/deployment.env"
 printf 'Exporting scoped MariaDB database...\n'
-docker compose exec -T mariadb sh -c \
+"${compose[@]}" exec -T mariadb sh -c \
   'exec mariadb-dump --single-transaction --routines --events -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' \
   > "$destination/bookstack.sql"
 
 printf 'Archiving persistent BookStack configuration and uploads...\n'
-docker run --rm --network none \
+docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v bookstack-btd-config:/source:ro \
   -v "$destination":/backup \
   alpine:3.20 \
@@ -35,7 +49,10 @@ docker run --rm --network none \
 
 (
   cd "$destination"
-  sha256sum bookstack.sql bookstack-config.tar.gz > SHA256SUMS
+  test -s bookstack.sql
+  tar -tzf bookstack-config.tar.gz >/dev/null
+  sha256sum deployment.env bookstack.sql bookstack-config.tar.gz > SHA256SUMS
+  sha256sum -c SHA256SUMS
 )
-printf 'Backup created: %s\n' "$destination"
+printf 'Backup created and verified: %s\n' "$destination"
 printf 'Copy this directory to storage outside the NUC and test restoration before relying on it.\n'

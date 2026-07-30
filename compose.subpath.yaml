@@ -1,0 +1,125 @@
+name: bookstack-btd
+
+services:
+  mariadb:
+    image: "${MARIADB_IMAGE:?Set MARIADB_IMAGE}"
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "${MARIADB_DATABASE:?Set MARIADB_DATABASE}"
+      MARIADB_USER: "${MARIADB_USER:?Set MARIADB_USER}"
+      MARIADB_PASSWORD: "${MARIADB_PASSWORD:?Set MARIADB_PASSWORD}"
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -u \"$$MARIADB_USER\" -p\"$$MARIADB_PASSWORD\" --silent"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    mem_limit: 512m
+    cpus: "0.75"
+
+  bookstack:
+    image: "${BOOKSTACK_IMAGE:?Set BOOKSTACK_IMAGE}"
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    expose:
+      - "80"
+    environment:
+      PUID: "${PUID:?Set PUID}"
+      PGID: "${PGID:?Set PGID}"
+      TZ: "${TZ:?Set TZ}"
+      APP_ENV: "production"
+      APP_DEBUG: "false"
+      APP_URL: "${APP_URL:?Set APP_URL}"
+      APP_KEY: "${APP_KEY:?Set APP_KEY}"
+      APP_LANG: "${APP_LANG:?Set APP_LANG}"
+      APP_TIMEZONE: "UTC"
+      APP_DISPLAY_TIMEZONE: "${APP_DISPLAY_TIMEZONE:?Set APP_DISPLAY_TIMEZONE}"
+      APP_PROXIES: "${APP_PROXIES:?Set APP_PROXIES}"
+      SESSION_COOKIE_NAME: "${SESSION_COOKIE_NAME:?Set SESSION_COOKIE_NAME}"
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:?Set SESSION_SECURE_COOKIE}"
+      SESSION_LIFETIME: "120"
+      DB_HOST: "mariadb"
+      DB_PORT: "3306"
+      DB_DATABASE: "${MARIADB_DATABASE:?Set MARIADB_DATABASE}"
+      DB_USERNAME: "${MARIADB_USER:?Set MARIADB_USER}"
+      DB_PASSWORD: "${MARIADB_PASSWORD:?Set MARIADB_PASSWORD}"
+      CACHE_DRIVER: "file"
+      SESSION_DRIVER: "file"
+      QUEUE_CONNECTION: "sync"
+      AUTH_METHOD: "standard"
+      MAIL_DRIVER: "${MAIL_DRIVER:?Set MAIL_DRIVER}"
+      MAIL_FROM: "${MAIL_FROM:?Set MAIL_FROM}"
+      MAIL_FROM_NAME: "${MAIL_FROM_NAME:?Set MAIL_FROM_NAME}"
+      STORAGE_TYPE: "local"
+      STORAGE_IMAGE_TYPE: "local"
+      STORAGE_ATTACHMENT_TYPE: "local_secure"
+      FILE_UPLOAD_SIZE_LIMIT: "50"
+      REVISION_LIMIT: "100"
+      RECYCLE_BIN_LIFETIME: "30"
+      DISABLE_EXTERNAL_SERVICES: "true"
+      DRAWIO: "false"
+    volumes:
+      - bookstack_config:/config
+    networks:
+      - edge
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/login >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    mem_limit: 768m
+    cpus: "1.00"
+    security_opt:
+      - no-new-privileges:true
+
+  proxy:
+    image: "${BOOKSTACK_PROXY_IMAGE:?Set BOOKSTACK_PROXY_IMAGE}"
+    restart: unless-stopped
+    depends_on:
+      bookstack:
+        condition: service_healthy
+    ports:
+      - "${BOOKSTACK_PROXY_BIND_ADDRESS:?Set BOOKSTACK_PROXY_BIND_ADDRESS}:${BOOKSTACK_PROXY_HTTP_PORT:?Set BOOKSTACK_PROXY_HTTP_PORT}:8080"
+    environment:
+      BOOKSTACK_PROXY_HTTP_PORT: "${BOOKSTACK_PROXY_HTTP_PORT:?Set BOOKSTACK_PROXY_HTTP_PORT}"
+    volumes:
+      - ./nginx/bookstack.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/bookstack/login >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 64m
+    cpus: "0.25"
+    security_opt:
+      - no-new-privileges:true
+
+# These already exist from the root-pilot deployment. Marking them external prevents
+# this subpath overlay from creating, deleting, or reallocating them (and their CIDR).
+networks:
+  edge:
+    external: true
+    name: bookstack-btd-edge
+  backend:
+    external: true
+    name: bookstack-btd-backend
+
+volumes:
+  bookstack_config:
+    external: true
+    name: bookstack-btd-config
+  mariadb_data:
+    external: true
+    name: bookstack-btd-mariadb-data
